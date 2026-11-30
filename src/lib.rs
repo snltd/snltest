@@ -2,6 +2,7 @@ use camino::{Utf8Path, Utf8PathBuf};
 use camino_tempfile_ext::prelude::*;
 use flate2::read::GzDecoder;
 use std::io::Read;
+use std::time::{SystemTime, UNIX_EPOCH};
 use std::{env, fs};
 
 /// Assert on the number of files in a directory.
@@ -54,18 +55,42 @@ impl ContainsFiles for Utf8TempDir {
 ///
 /// ```
 /// use snltest::fixture_dir;
-/// let (_tempdir, path) = fixture_dir(vec!["file-a", "dir-b/file-b", "dir-c/"]);
+/// let (_tempdir, path) = fixture_dir(&["file-a", "dir-b/file-b", "dir-c/"]);
 /// assert!(path.exists());
 /// assert!(path.join("file-a").exists());
 /// assert!(path.join("dir-c").is_dir());
 /// assert_eq!("dir-b/file-b".to_string(), std::fs::read_to_string(path.join("dir-b").join("file-b")).unwrap());
 /// ```
-pub fn fixture_dir(files: Vec<&str>) -> (Utf8TempDir, Utf8PathBuf) {
+pub fn fixture_dir(files: &[&str]) -> (Utf8TempDir, Utf8PathBuf) {
     let temp_dir = Utf8TempDir::new().expect("failed to create temp dir");
     let temp_path = temp_dir.path().canonicalize_utf8().unwrap();
+    populate_fixture_dir(&temp_dir, files);
+    (temp_dir, temp_path)
+}
 
+/// Like `fixture_dir`, but puts `files` in `dir`.
+/// # Examples
+///
+/// ```
+/// use snltest::fixture_dir_with_dir;
+/// let (_tempdir, path) = fixture_dir_with_dir("top-dir", &["file-a", "dir-b/file-b", "dir-c/"]);
+/// assert!(path.exists());
+/// assert_eq!("top-dir", path.file_name().unwrap());
+/// assert!(path.join("file-a").exists());
+/// assert!(path.join("dir-c").is_dir());
+/// assert_eq!("dir-b/file-b".to_string(), std::fs::read_to_string(path.join("dir-b").join("file-b")).unwrap());
+/// ```
+pub fn fixture_dir_with_dir(dir: &str, files: &[&str]) -> (Utf8TempDir, Utf8PathBuf) {
+    let temp_dir = Utf8TempDir::new().expect("failed to create temp dir");
+    let dir = temp_dir.child(dir);
+    dir.create_dir_all().expect("failed to create subdirectory");
+    populate_fixture_dir(&dir, files);
+    (temp_dir, dir.canonicalize_utf8().unwrap())
+}
+
+fn populate_fixture_dir(path: &impl PathChild, files: &[&str]) {
     for file in files {
-        let file_path = temp_dir.child(file);
+        let file_path = path.child(file);
 
         if file.ends_with("/") {
             file_path
@@ -75,8 +100,6 @@ pub fn fixture_dir(files: Vec<&str>) -> (Utf8TempDir, Utf8PathBuf) {
             file_path.write_str(file).expect("failed to create file");
         }
     }
-
-    (temp_dir, temp_path)
 }
 
 /// Returns the number of entries at the top level of dir.
@@ -184,4 +207,18 @@ pub fn repo_root() -> Utf8PathBuf {
         .find(|dir| dir.join("Cargo.lock").exists())
         .expect("cannot find repo_root")
         .to_path_buf()
+}
+
+/// Return the epoch time of the given system time
+pub trait ToEpoch {
+    fn to_epoch(&self) -> u64;
+}
+
+impl ToEpoch for SystemTime {
+    fn to_epoch(&self) -> u64 {
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .expect("system time is before the Unix epoch")
+            .as_secs()
+    }
 }
