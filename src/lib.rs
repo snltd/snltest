@@ -2,7 +2,7 @@ use camino::{Utf8Path, Utf8PathBuf};
 use camino_tempfile_ext::prelude::*;
 use flate2::read::GzDecoder;
 use std::io::Read;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use std::{env, fs};
 
 /// Assert on the number of files in a directory.
@@ -221,4 +221,9 @@ impl ToEpoch for SystemTime {
             .expect("system time is before the Unix epoch")
             .as_secs()
     }
+}
+
+/// Return a SystemTime from the given epoch seconds
+pub fn epoch_to_time(ts: u64) -> SystemTime {
+    UNIX_EPOCH + Duration::from_secs(ts)
 }
